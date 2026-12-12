@@ -1,12 +1,14 @@
 # RecruitFlow
 
-Simule a seleção para uma vaga de implantação de ERP. O quadro acompanha as candidaturas de hoje e o funil mostra quantas já passaram por cada etapa. Experimente agendar duas entrevistas no mesmo horário, reagendar uma delas e conferir os avisos entregues pelo worker.
+[![Ler em português (PT-BR)](docs/readme-pt-br.svg)](README.pt-BR.md)
 
-![Quadro de seleção e indicadores](docs/tela.png)
+Follow an ERP implementation analyst vacancy from application to hire. The Django board shows where each application stands today. The funnel counts how many distinct applicants reached each stage by a chosen date. You can test both views by scheduling a conflicting interview and trying an adjacent time slot.
 
-## Iniciar
+![Hiring board and cumulative funnel for the sample vacancy V-22](docs/tela.png)
 
-Requer Docker Desktop com Compose v2. Faça o primeiro build com acesso ao registro de pacotes. Na pasta do repositório:
+## Start the local lab
+
+Run these commands from the repository root in PowerShell with Docker Desktop and Compose v2. The first build downloads images and Python packages. Django applies migrations and loads the [example process](dados/exemplo/processo.json) on startup. Repeating `carregar_demo` preserves edits to V-22.
 
 ~~~powershell
 docker compose build web
@@ -16,35 +18,55 @@ docker compose exec -T web python manage.py reprocessar_avisos
 docker compose exec -T web python -m pytest -q
 ~~~
 
-Abra **http://localhost:8122**. Os acessos são só para a demonstração local. A carga inicial também ocorre ao iniciar o serviço web e preserva alterações ao ser repetida.
+Open [RecruitFlow](http://127.0.0.1:8122) with one of the local test accounts. Use separate browser sessions to compare the two roles.
 
-| Acesso | Senha fictícia | Função |
+| Username | Demo password | Access |
 |---|---|---|
-| rh | local-rh | Gerenciar vagas e candidaturas, registrar transições e reuniões |
-| leo | local-leo | Consultar as próprias entrevistas e registrar observações |
+| `rh` | `local-rh` | Manage vacancies, applications, stage changes and interviews |
+| `leo` | `local-leo` | View assigned interviews and add feedback |
 
-## Demonstração
+## Reproduce a scheduling conflict
 
-1. Em V-22, confira o funil de 15/04/2026. As cinco inscrições passaram por **4 triagens, 3 entradas em entrevista, 2 propostas e 1 contratação**. A desistência permanece consultável. Apenas duas reuniões já ocorreram.
-2. Abra C05. Mova a candidatura para Triagem e depois para Entrevista, justificando cada mudança. O relógio da vaga V-22 fica em 15/04/2026. Vagas novas usam a data corrente.
-3. Marque entrevista com Léo em 16/04/2026 das 09h30 às 10h em Fortaleza. C03 já ocupa das 09h às 10h. A operação deve ser recusada. Repita das 10h às 10h30 e confira o lembrete no cartão.
-4. Em outra sessão, entre como leo e abra a entrevista. Ao registrar feedback da reunião realizada, as entradas anteriores continuam no histórico.
+1. Sign in as `rh`. Check the V-22 report for **April 15, 2026** before editing. V-22 uses a fixed demo clock. Newly created vacancies use the current time.
+2. Open **C05 · Eli Exemplo**. Select **Triagem**, enter a reason in **Justificativa** and click **Mover para etapa**. Repeat for **Entrevista**. The booking form now appears.
+3. Choose Léo for **April 16, 09:30–10:00**, Fortaleza time. C03 already occupies 09:00–10:00. Expect “Conflito de agenda”. Try **10:00–10:30** instead. The interview is accepted. Reload the card to see the reminder status.
+4. Sign in as `leo` to view the agenda. Open a completed interview and select **Registrar feedback**. Saving adds an entry to the history and marks the meeting as completed.
 
-![Movimento da candidatura e resolução do conflito](docs/demo.gif)
+![Moving an application, checking a conflicting time and booking the next slot](docs/demo.gif)
 
-## Arquitetura
+### Read the starting funnel
+
+| Metric | How to verify it |
+|---|---|
+| Stage counts | 5 applications → 4 screenings → 3 interview stages → 2 offers → 1 hire |
+| Completed interviews | 2 meetings. C03 has reached the interview stage and is still scheduled. |
+| Hiring conversion | 1 ÷ 5 = 20% |
+| Offer rate | 2 ÷ 3 ≈ 66.67% |
+| Mean time to hire | 8 days from application to hire for C01. Only completed hires count. |
+
+The report includes the entire selected day. C04 withdrew after screening and still contributes to those two stages. Changing the cutoff leaves the board's current state intact.
+
+## Data flow and recovery
 
 ~~~mermaid
 flowchart LR
-    Navegador --> Django
+    Browser --> Django
     Django --> PostgreSQL
     Django --> Redis
     Redis --> Celery
     Celery --> PostgreSQL
 ~~~
 
-Os [dados fictícios](dados/exemplo/processo.json) usam datas locais de abril. As [regras](vagas/servicos.py) armazenam horários no PostgreSQL, conferem versões dos cartões e serializam agendamentos concorrentes por entrevistador e pessoa. Intervalos adjacentes são válidos. A fila mantém uma linha de aviso por reunião, versão e tipo. O worker [entrega os avisos](vagas/tasks.py) na caixa local, sem enviar mensagens. Após uma indisponibilidade do Redis, o comando `reprocessar_avisos` reenfileira as pendências.
+The [service layer](vagas/servicos.py) checks card versions and locks the interviewer and candidate rows in a PostgreSQL transaction. Two appointments conflict when each starts before the other ends. Adjacent intervals are valid. Rescheduling creates a new meeting version and replaces previous reminders.
 
-O corte do painel inclui o último dia selecionado. Conversão de inscrição é contratações ÷ inscrições, ou 20%. A taxa de proposta é propostas ÷ entradas em entrevista, ou 66,67%. O tempo médio considera só contratações concluídas, oito dias no cenário inicial. O quadro atual inclui movimentos posteriores ao corte.
+After commit, Redis queues a task for [Celery](vagas/tasks.py). Delivery updates a local database record. No external message is sent. Each meeting, version and reminder type has a unique record. If Redis was unavailable, rerun `docker compose exec -T web python manage.py reprocessar_avisos` to retry pending reminders.
 
-Os testes usam outro banco e verificam acesso por papel, transição inválida, duas reservas simultâneas e entregas repetidas. O laboratório usa o servidor Django local e acessos de exemplo. Encerre com `docker compose down`. Para reproduzir o cenário original após editar os cartões, use outro nome de projeto Compose com `$env:COMPOSE_PROJECT_NAME = "recruitflow-segunda-demo"` antes da inicialização, com a porta liberada.
+## Tests and shutdown
+
+The [tests](tests/test_selecao.py) use a separate database and cover permissions, invalid stage changes, concurrent bookings and repeated deliveries. This lab uses Django’s development server and public demo credentials. Keep it local.
+
+Run `docker compose down` to stop the services and retain the volume. To start again with fresh data, free port 8122, set `$env:COMPOSE_PROJECT_NAME = 'recruitflow-segunda-demo'` in a new PowerShell session and repeat the startup commands.
+
+---
+
+[**Developer Christian Sousa**](https://christiansousa.dev)
