@@ -1,0 +1,21 @@
+{% extends 'base.html' %}{% block corpo %}
+<p><a href="/?vaga={{c.vaga_id}}">← {{c.vaga.titulo}}</a></p><h1>{{c.pessoa.nome}}</h1><p class="chip">{{c.titulo}}</p><div class="grid">
+{% if user.is_staff %}<div>{% if c.destinos %}<section><h2>Mover candidatura</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="versao" value="{{c.versao}}">
+<label>Próxima etapa<select name="etapa">{% for i,n in c.destinos %}<option value="{{i}}">{{n}}</option>{% endfor %}</select></label>
+<label>Justificativa<textarea name="motivo" required></textarea></label><button name="acao" value="mover">Mover para etapa</button></form></section>{% endif %}
+<section><h2>Histórico</h2>{% for e in eventos %}<p><b>{{e.titulo}}</b> · {{e.autor.first_name}}<br>{{e.motivo}}<br><small>{{e.data}}</small></p>{% endfor %}</section></div>{% endif %}
+<div>{% if user.is_staff and c.etapa == 2 %}<section><h2>Agendar em Fortaleza</h2>
+<form method="post">{% csrf_token %}<label>Entrevistador<select name="entrevistador">{% for p in entrevistadores %}<option value="{{p.pk}}">{{p.first_name}}</option>{% endfor %}</select></label>
+<div class="row"><label>Início<input type="datetime-local" name="inicio" required></label><label>Fim<input name="fim" type="datetime-local" required></label></div>
+<button name="acao" value="agendar">Agendar entrevista</button></form></section>{% endif %}
+{% for r in reunioes %}<section><h2>{{r.entrevistador.first_name}} · {{r.inicio|date:"d/m/Y"}}</h2>
+<p>{{r.inicio|time:"H:i"}} – {{r.fim|time:"H:i"}} · {% if r.realizada %}Realizada{% elif r.ativa %}Agendada{% else %}Cancelada{% endif %}</p>
+{% for a in r.aviso_set.all %}<small>Lembrete {{a.versao}} · {{a.inicio}} · {{a.estado}}</small><br>{% endfor %}
+{% if r.ativa %}{% if user.is_staff and not r.realizada %}
+<details><summary>Alterar horário</summary><form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{r.pk}}">
+<label>Novo início<input type="datetime-local" name="inicio" required></label><label>Novo fim<input type="datetime-local" name="fim" required></label>
+<button name="acao" value="agendar">Remarcar</button> <button name="acao" value="cancelar" formnovalidate>Cancelar reunião</button></form></details>{% endif %}
+{% for f in r.feedback_set.all %}<p><b>{{f.competencia}}</b> · {{f.autor.first_name}}<br>{{f.observacao}}<br>{{f.pergunta}}</p>{% endfor %}
+<details><summary>Registrar feedback</summary><form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{r.pk}}"><label>Competência<input name="competencia" maxlength="80" required></label><label>Observação<textarea name="observacao" required></textarea></label><label>Pergunta<input name="pergunta" required></label><button name="acao" value="feedback">Salvar avaliação da reunião realizada</button></form></details>{% endif %}</section>{% endfor %}</div></div>
+{% endblock %}

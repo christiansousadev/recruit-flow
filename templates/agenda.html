@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block corpo %}<h1>Minhas entrevistas</h1>
+{% for r in reunioes %}<section><a href="/cartao/{{r.candidatura_id}}/">{{r.candidatura.pessoa.nome}}</a> · {{r.inicio}} — {{r.fim|time:"H:i"}} · {% if r.realizada %}Realizada{% else %}Agendada{% endif %}</section>{% endfor %}{% endblock %}

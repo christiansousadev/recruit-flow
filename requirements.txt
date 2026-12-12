@@ -1,0 +1,5 @@
+Django==5.2.13
+psycopg[binary]==3.2.10
+celery[redis]==5.5.3
+pytest==8.4.2
+pytest-django==4.11.1

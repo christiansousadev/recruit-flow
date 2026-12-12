@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block corpo %}
+<div class="kicker">{{vaga.codigo}} · {{vaga.setor}} · {{vaga.responsavel.first_name}}</div>
+<h1>{{vaga.titulo}}</h1>
+<form class="row"><label>Vaga <select name="vaga">{% for v in vagas %}<option value="{{v.pk}}" {% if v == vaga %}selected{% endif %}>{{v.titulo}} · {{v.responsavel.first_name}}</option>{% endfor %}</select></label>
+<label>Indicadores até <input type="date" name="corte" value="{{data}}" required></label><button>Atualizar</button></form>
+<section>
+<div class="row">{% for etapa,n in funil %}<div class="kpi"><small>{{etapa}}</small><b>{{n}}</b></div>{% endfor %}</div>
+<hr><div class="row"><span>Contratações / inscrições <b>{{conversao}}</b></span> · <span>Propostas / entrevistas <b>{{propostas}}</b></span> · <span>{{realizadas}} reuniões realizadas</span> · <span>Média de {{media}}</span></div>
+</section>
+<h2>Quadro atual</h2>
+<div class="colunas">{% for i,nome,items in colunas %}{% if i < 5 or items %}
+<div class="coluna" data-etapa="{{i}}"><h3>{{nome}} · {{items|length}}</h3>
+{% for c in items %}<a draggable="true" data-id="{{c.pk}}" data-versao="{{c.versao}}" href="/cartao/{{c.pk}}/" class="card"><small>{{c.pessoa_id}}</small><br>{{c.pessoa.nome}}</a>{% endfor %}</div>
+{% endif %}{% endfor %}</div>
+<p><small>Arraste para a próxima etapa ou abra um cartão para mover e consultar o histórico.</small></p>
+<form id="drag" method="post" hidden>{% csrf_token %}<input name="acao" value="mover"><input name="motivo"><input name="versao"><input name="etapa"></form>
+<div class="grid">
+<details><summary>Nova candidatura</summary>{% if vaga.aberta %}<form method="post">{% csrf_token %}<input type="hidden" name="acao" value="pessoa"><label>Código<input name="codigo" maxlength="40" required></label><label>Nome<input name="nome" maxlength="100" required></label><button>Inscrever</button></form>{% else %}Inscrições encerradas.{% endif %}</details>
+<details><summary>Gerir vagas</summary><form method="post">{% csrf_token %}<input type="hidden" name="acao" value="vaga"><label>Código<input name="codigo" pattern="[A-Za-z0-9-]{1,16}" required></label><label>Título<input name="titulo" maxlength="120" required></label><label>Setor<input name="setor" maxlength="80" required></label><button>Criar vaga</button></form>
+{% if vaga.aberta %}<form method="post">{% csrf_token %}<button name="acao" value="fechar">Encerrar inscrições de {{vaga.codigo}}</button></form>{% endif %}</details></div>
+<script>
+let origem;
+document.querySelectorAll('.card').forEach(el=>el.ondragstart=()=>{origem=el.dataset});
+document.querySelectorAll('.coluna').forEach(el=>{
+ el.ondragover=e=>e.preventDefault();
+ el.ondrop=e=>{
+   e.preventDefault();
+   if(!origem) return;
+   const motivo=prompt("Justificativa da mudança");
+   if(!motivo) return;
+   const form=document.querySelector('#drag');
+   form.action='/cartao/'+origem.id+'/';
+   form.elements.versao.value=origem.versao;
+   form.elements.etapa.value=el.dataset.etapa;
+   form.elements.motivo.value=motivo;
+   form.submit();
+ };
+});
+</script>
+{% endblock %}

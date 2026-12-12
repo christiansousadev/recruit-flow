@@ -1,0 +1,2 @@
+{% extends 'base.html' %}{% block corpo %}<section class="login"><p class="kicker">Ambiente de demonstração</p><h1>Entrar</h1>
+<form method="post">{% csrf_token %}{{form.as_p}}<button>Entrar</button></form><hr><small>Acesso de RH · rh / local-rh<br>Entrevistador · leo / local-leo</small></section>{% endblock %}
